@@ -2,7 +2,7 @@
 
 **Проект:** Система за управление на училищна библиотека
 **Спринт:** 4 – Технически скелет и екипна работа
-**Версия:** 1.0
+**Версия:** 1.1 (обновена в спринт 5)
 **Свързани документи:** `02_requirements_and_backlog.md` (FR, NFR, BR), `03_user_stories_use_cases_usability.md` (UC-01, UC-02)
 
 ---
@@ -28,7 +28,7 @@
 flowchart TB
     U["Потребител<br/>(библиотекар, ученик, учител)"]
     subgraph UI["ui – потребителски интерфейс"]
-        W["Уеб екрани E1–E8<br/>(ui/web.py)"]
+        W["Конзола (ui/console.py)<br/>Уеб екрани E1–E8 (предстои)"]
     end
     subgraph S["services – бизнес логика"]
         LS["LibraryService"]
@@ -38,7 +38,7 @@ flowchart TB
     subgraph R["repositories – достъп до данни"]
         RI["Интерфейси:<br/>BookRepository, CopyRepository,<br/>ReaderRepository, LoanRepository"]
         MEM["InMemory… (скелет, тестове)"]
-        SQL["Sqlite… (следващ спринт)"]
+        SQL["Sqlite… (файл library.db)"]
     end
     subgraph D["domain – модел"]
         M["Book · BookCopy · Reader · Loan"]
@@ -86,6 +86,7 @@ classDiagram
     }
     class Reader {
         +int id
+        +str card_number
         +str full_name
         +ReaderRole role
         +str class_name
@@ -126,13 +127,19 @@ classDiagram
         +lend_copy(reader_id, inventory_number, today) Loan
         +return_copy(inventory_number, today) Loan
         +extend_loan(loan_id, today) Loan
-        +search_books(query) list
-        +available_copies(book_id) int
-        +loans_of_reader(reader_id) list
         +overdue_loans(today, class_name) list
+        +loans_of_reader(reader_id) list
         +add_book(...) Book
+        +update_book(id, changes) Book
+        +search_books(query) list
         +add_copy(...) BookCopy
+        +update_copy(inv, changes) BookCopy
+        +write_off_copy(inv) BookCopy
+        +available_copies(book_id) int
         +register_reader(...) Reader
+        +update_reader(id, changes) Reader
+        +search_readers(query) list
+        +set_reader_active(id, active) Reader
     }
     class LoanRefusedError {
         +str code
@@ -186,14 +193,17 @@ classDiagram
 |---|---|---|---|
 | **Book** | `domain/book.py` | Описание на заглавие: заглавие, автор, ISBN, година, жанр. | Наличност – тя е по копия. |
 | **BookCopy** | `domain/book_copy.py` | Един физически екземпляр: инвентарен номер, статус, рафт, „само в библиотеката“. | Кой го е заел – това е в `Loan`. |
-| **Reader** | `domain/reader.py` | Читател: име, роля, клас, имейл, активен ли е. | Лимити – те са в `LoanPolicy`. |
+| **Reader** | `domain/reader.py` | Читател: читателски номер, име, роля, клас, имейл, активен ли е. | Лимити – те са в `LoanPolicy`. |
 | **Loan** | `domain/loan.py` | Едно заемане: кой, кое копие, кога, срок, кога върнато, удължено ли е. Знае дали е просрочено. | Дали заемането е позволено. |
 | **CopyStatus, ReaderRole** | `domain/enums.py` | Допустимите стойности за статус и роля (FR-08, FR-02). | – |
 | **LoanPolicy** | `services/policy.py` | Числата от бизнес правилата: лимит, срок, удължаване (BR-01, BR-02, BR-07). Сменят се на едно място. | Проверката на правилата. |
 | **LibraryService** | `services/library_service.py` | **Цялата бизнес логика**: заемане, връщане, удължаване, търсене, просрочени. Проверява BR-01…BR-13 и хвърля `LoanRefusedError` с ясна причина. | Как се пазят данните; как се показват. |
 | **LoanRefusedError** | `services/errors.py` | Отказ с код (напр. `OVERDUE`, `LIMIT_REACHED`) и текст за екрана. | – |
 | **…Repository (интерфейси)** | `repositories/base.py` | Договор: `get`, `add`, `update`, `find_…`. | Бизнес правила. |
-| **InMemory…Repository** | `repositories/memory.py` | Реализация в паметта за скелета и тестовете. | Трайно съхранение. |
+| **InMemory…Repository** | `repositories/memory.py` | Реализация в паметта за тестове и демо. | Трайно съхранение. |
+| **Sqlite…Repository** | `repositories/sqlite.py` | Трайно съхранение във файл; пази уникалността и в базата. | Бизнес правила. |
+| **validation, errors** | `domain/validation.py`, `domain/errors.py` | Правилата за всяко поле и грешките със съобщения за потребителя. | Уникалност – тя е в услугата. |
+| **ConsoleApp** | `ui/console.py` | Менюта за книги и читатели (спринт 5). | Правила и данни. |
 | **WebUI** | `ui/web.py` | Екраните от прототипа (E1–E8): показва данни и предава действията на услугата. | Правила и данни. |
 
 ---
@@ -235,22 +245,24 @@ library-system/
 ├── BACKLOG.md              – приоритизиран backlog със статус
 ├── .gitignore
 ├── docs/                   – документите от спринтове 1–4 и диаграмите
+├── main.py                 – стартиране: python main.py
 ├── src/library/
-│   ├── __main__.py         – входна точка: python -m library
-│   ├── domain/             – Book, BookCopy, Reader, Loan, енумерации
-│   ├── repositories/       – интерфейси + реализация в паметта
-│   ├── services/           – LibraryService, LoanPolicy, грешки
-│   └── ui/                 – уеб интерфейс (следващ спринт)
+│   ├── app.py              – сглобява услугата с избраното хранилище
+│   ├── domain/             – Book, BookCopy, Reader, Loan, валидация, грешки
+│   ├── repositories/       – интерфейси + реализации в паметта и в SQLite
+│   ├── services/           – LibraryService, LoanPolicy, грешки при заемане
+│   └── ui/                 – конзолен интерфейс и демо; уеб предстои
 └── tests/                  – автоматични тестове
 ```
 
 ---
 
-## 7. Решения, отложени за следващия спринт
+## 7. Технически решения – статус
 
 | Въпрос | Варианти | Кога |
 |---|---|---|
-| Уеб рамка | Flask (предпочитан) / Django | Спринт 5, с вход и роли (#2, #3) |
-| Трайна база | SQLite чрез `sqlite3` | Спринт 5, със задача #4 |
-| Хеширане на пароли | `bcrypt` или `hashlib.scrypt` | Спринт 5, с #2 (NFR-06) |
-| Учебни дни за BR-02 | Списък с неучебни дни в настройките | Спринт 6, с #7 |
+| Трайна база | SQLite чрез `sqlite3` | **Решено в спринт 5** (виж `05_books_and_readers.md`) |
+| Интерфейс за спринт 5 | Конзолни менюта | **Решено в спринт 5** |
+| Уеб рамка | Flask (предпочитан) / Django | С входа и ролите (#2, #3) |
+| Хеширане на пароли | `bcrypt` или `hashlib.scrypt` | С #2 (NFR-06) |
+| Учебни дни за BR-02 | Списък с неучебни дни в настройките | Със заемането (#7) |

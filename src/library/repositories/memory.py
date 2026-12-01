@@ -1,13 +1,12 @@
-"""Хранилища в паметта – за скелета и автоматичните тестове.
+"""Хранилища в паметта – за тестове и демонстрации.
 
-Данните изчезват при спиране на програмата. Трайното хранилище (SQLite)
-е задача #4 от backlog-а.
+Данните изчезват при спиране на програмата. Трайното хранилище е в sqlite.py.
 """
 
 from dataclasses import replace
 from typing import Optional
 
-from library.domain import Book, BookCopy, Loan, Reader
+from library.domain import Book, BookCopy, DuplicateError, Loan, Reader
 from library.repositories.base import (
     BookRepository,
     CopyRepository,
@@ -25,20 +24,28 @@ class InMemoryBookRepository(BookRepository):
         saved = replace(book, id=self._next_id)
         self._items[saved.id] = saved
         self._next_id += 1
-        return saved
+        return replace(saved)
 
     def get(self, book_id: int) -> Optional[Book]:
-        return self._items.get(book_id)
+        found = self._items.get(book_id)
+        return replace(found) if found else None
 
     def update(self, book: Book) -> None:
-        self._items[book.id] = book
+        self._items[book.id] = replace(book)
+
+    def find_by_isbn(self, isbn: str) -> Optional[Book]:
+        for book in self._items.values():
+            if isbn and book.isbn == isbn:
+                return replace(book)
+        return None
 
     def search(self, query: str) -> list[Book]:
         q = query.strip().lower()
-        return [
-            b for b in self._items.values()
+        found = [
+            replace(b) for b in self._items.values()
             if q in f"{b.title} {b.author} {b.isbn}".lower()
         ]
+        return sorted(found, key=lambda b: (b.title.lower(), b.id))
 
 
 class InMemoryCopyRepository(CopyRepository):
@@ -47,18 +54,23 @@ class InMemoryCopyRepository(CopyRepository):
 
     def add(self, copy: BookCopy) -> BookCopy:
         if copy.inventory_number in self._items:
-            raise ValueError(f"Инвентарен номер {copy.inventory_number} вече съществува.")
-        self._items[copy.inventory_number] = copy
-        return copy
+            raise DuplicateError(
+                "inventory_number",
+                f"Инвентарен номер {copy.inventory_number} вече съществува.",
+            )
+        self._items[copy.inventory_number] = replace(copy)
+        return replace(copy)
 
     def get(self, inventory_number: str) -> Optional[BookCopy]:
-        return self._items.get(inventory_number)
+        found = self._items.get(inventory_number)
+        return replace(found) if found else None
 
     def update(self, copy: BookCopy) -> None:
-        self._items[copy.inventory_number] = copy
+        self._items[copy.inventory_number] = replace(copy)
 
     def find_by_book(self, book_id: int) -> list[BookCopy]:
-        return [c for c in self._items.values() if c.book_id == book_id]
+        found = [replace(c) for c in self._items.values() if c.book_id == book_id]
+        return sorted(found, key=lambda c: c.inventory_number)
 
 
 class InMemoryReaderRepository(ReaderRepository):
@@ -70,20 +82,34 @@ class InMemoryReaderRepository(ReaderRepository):
         saved = replace(reader, id=self._next_id)
         self._items[saved.id] = saved
         self._next_id += 1
-        return saved
+        return replace(saved)
 
     def get(self, reader_id: int) -> Optional[Reader]:
-        return self._items.get(reader_id)
+        found = self._items.get(reader_id)
+        return replace(found) if found else None
 
     def update(self, reader: Reader) -> None:
-        self._items[reader.id] = reader
+        self._items[reader.id] = replace(reader)
+
+    def find_by_card_number(self, card_number: str) -> Optional[Reader]:
+        for reader in self._items.values():
+            if card_number and reader.card_number == card_number:
+                return replace(reader)
+        return None
+
+    def find_by_email(self, email: str) -> Optional[Reader]:
+        for reader in self._items.values():
+            if email and reader.email == email:
+                return replace(reader)
+        return None
 
     def search(self, query: str) -> list[Reader]:
         q = query.strip().lower()
-        return [
-            r for r in self._items.values()
-            if q in f"{r.full_name} {r.class_name}".lower()
+        found = [
+            replace(r) for r in self._items.values()
+            if q in f"{r.full_name} {r.class_name} {r.card_number}".lower()
         ]
+        return sorted(found, key=lambda r: (r.full_name.lower(), r.id))
 
 
 class InMemoryLoanRepository(LoanRepository):
@@ -95,22 +121,24 @@ class InMemoryLoanRepository(LoanRepository):
         saved = replace(loan, id=self._next_id)
         self._items[saved.id] = saved
         self._next_id += 1
-        return saved
+        return replace(saved)
 
     def get(self, loan_id: int) -> Optional[Loan]:
-        return self._items.get(loan_id)
+        found = self._items.get(loan_id)
+        return replace(found) if found else None
 
     def update(self, loan: Loan) -> None:
-        self._items[loan.id] = loan
+        self._items[loan.id] = replace(loan)
 
     def find_active_by_reader(self, reader_id: int) -> list[Loan]:
-        return [l for l in self._items.values() if l.reader_id == reader_id and l.is_active()]
+        return [replace(l) for l in self._items.values()
+                if l.reader_id == reader_id and l.is_active()]
 
     def find_active_by_copy(self, inventory_number: str) -> Optional[Loan]:
         for loan in self._items.values():
             if loan.inventory_number == inventory_number and loan.is_active():
-                return loan
+                return replace(loan)
         return None
 
     def find_all_active(self) -> list[Loan]:
-        return [l for l in self._items.values() if l.is_active()]
+        return [replace(l) for l in self._items.values() if l.is_active()]

@@ -1,6 +1,11 @@
-"""Грешки, които услугата връща към интерфейса."""
+"""Грешки при заемане и връщане, които услугата връща към интерфейса.
+
+Общите грешки (ValidationError, DuplicateError, NotFoundError) са в domain/errors.py.
+"""
 
 from enum import Enum
+
+from library.domain.errors import LibraryError
 
 
 class RefusalCode(Enum):
@@ -17,7 +22,7 @@ class RefusalCode(Enum):
     CANNOT_EXTEND = "Заемането не може да се удължи."          # BR-07
 
 
-class LoanRefusedError(Exception):
+class LoanRefusedError(LibraryError):
     """Действието е отказано заради бизнес правило.
 
     Интерфейсът показва `message` на потребителя, а по `code` решава
@@ -26,5 +31,4 @@ class LoanRefusedError(Exception):
 
     def __init__(self, code: RefusalCode, details: str = "") -> None:
         self.code = code
-        self.message = f"{code.value} {details}".strip()
-        super().__init__(self.message)
+        super().__init__(f"{code.value} {details}".strip())
