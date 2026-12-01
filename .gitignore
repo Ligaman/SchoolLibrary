@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Виртуална среда
+.venv/
+venv/
+env/
+
+# Локални данни и тайни
+*.db
+*.sqlite3
+.env
+instance/
+
+# Редактори и ОС
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
