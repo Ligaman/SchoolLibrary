@@ -1,25 +1,20 @@
-# Python
-__pycache__/
-*.py[cod]
-*.egg-info/
-.pytest_cache/
-.coverage
-htmlcov/
+# Visual Studio / .NET
+bin/
+obj/
+.vs/
+*.user
+*.suo
+TestResults/
+*.nupkg
 
-# Виртуална среда
-.venv/
-venv/
-env/
-
-# Локални данни и тайни
-*.db
-*.sqlite3
-.env
-instance/
-
-# Редактори и ОС
-.vscode/
+# Rider / VS Code
 .idea/
-*.swp
+.vscode/
+
+# Локални данни
+library.json
+*.db
+
+# ОС
 .DS_Store
 Thumbs.db

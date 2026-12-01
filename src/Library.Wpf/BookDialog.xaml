@@ -1,0 +1,30 @@
+<Window x:Class="Library.Wpf.BookDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Книга" Width="460" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontSize="14">
+    <StackPanel Margin="18">
+        <Label Content="_Заглавие *" Padding="0,0,0,4" Target="{Binding ElementName=TitleBox}"/>
+        <TextBox x:Name="TitleBox"/>
+
+        <Label Content="_Автор *" Padding="0,0,0,4" Margin="0,12,0,0" Target="{Binding ElementName=AuthorBox}"/>
+        <TextBox x:Name="AuthorBox"/>
+
+        <Label Content="_ISBN" Padding="0,0,0,4" Margin="0,12,0,0" Target="{Binding ElementName=IsbnBox}"/>
+        <TextBox x:Name="IsbnBox" ToolTip="10 или 13 цифри, с или без тирета"/>
+
+        <Label Content="_Година на издаване" Padding="0,0,0,4" Margin="0,12,0,0" Target="{Binding ElementName=YearBox}"/>
+        <TextBox x:Name="YearBox" Width="120" HorizontalAlignment="Left"/>
+
+        <Label Content="_Жанр" Padding="0,0,0,4" Margin="0,12,0,0" Target="{Binding ElementName=GenreBox}"/>
+        <TextBox x:Name="GenreBox"/>
+
+        <TextBlock x:Name="ErrorText" Foreground="#B3261E" FontWeight="SemiBold" TextWrapping="Wrap"
+                   Margin="0,14,0,0" Visibility="Collapsed"/>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+            <Button Content="Запази" IsDefault="True" Click="Save_Click"/>
+            <Button Content="Отказ" IsCancel="True"/>
+        </StackPanel>
+    </StackPanel>
+</Window>
