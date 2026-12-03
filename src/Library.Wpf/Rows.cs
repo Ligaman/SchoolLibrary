@@ -1,4 +1,5 @@
 using Library.Core.Domain;
+using Library.Core.Services;
 
 namespace Library.Wpf;
 
@@ -51,4 +52,47 @@ public sealed class ReaderRow
     public string ClassName { get { return Reader.ClassName; } }
     public string Email { get { return Reader.Email; } }
     public string State { get { return Reader.Active ? "активен" : "деактивиран"; } }
+
+    /// <summary>Един ред в списъка за избор на читател при заемане.</summary>
+    public string Display
+    {
+        get
+        {
+            var text = Reader.CardNumber + " · " + Reader.FullName;
+            if (Reader.ClassName.Length > 0)
+            {
+                text += ", " + Reader.ClassName;
+            }
+            else
+            {
+                text += ", " + Reader.Role.ToBulgarian();
+            }
+            if (!Reader.Active)
+            {
+                text += " (деактивиран)";
+            }
+            return text;
+        }
+    }
+}
+
+public sealed class LoanRow
+{
+    public LoanRow(LoanDetails details, DateOnly today)
+    {
+        Details = details;
+        var days = details.Loan.DaysOverdue(today);
+        IsOverdue = days > 0;
+        Overdue = IsOverdue ? LibraryService.DaysText(days) : "";
+    }
+
+    public LoanDetails Details { get; }
+    public string InventoryNumber { get { return Details.Copy.InventoryNumber; } }
+    public string Title { get { return Details.Book.Title; } }
+    public string Reader { get { return Details.Reader.FullName + " (" + Details.Reader.CardNumber + ")"; } }
+    public string ClassName { get { return Details.Reader.ClassName; } }
+    public string LoanedOn { get { return Details.Loan.LoanedOn.ToString("dd.MM.yyyy"); } }
+    public string DueOn { get { return Details.Loan.DueOn.ToString("dd.MM.yyyy"); } }
+    public string Overdue { get; }
+    public bool IsOverdue { get; }
 }

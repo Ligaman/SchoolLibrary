@@ -1,7 +1,7 @@
 <Window x:Class="Library.Wpf.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Училищна библиотека" Height="700" Width="1100" MinHeight="520" MinWidth="860"
+        Title="Училищна библиотека" Height="760" Width="1180" MinHeight="600" MinWidth="960"
         WindowStartupLocation="CenterScreen" FontSize="14">
     <DockPanel>
         <StatusBar DockPanel.Dock="Bottom">
@@ -11,6 +11,118 @@
         </StatusBar>
 
         <TabControl Margin="10">
+
+            <!-- ===================== ЗАЕМАНЕ И ВРЪЩАНЕ ====================== -->
+            <TabItem Header="Заемане и връщане">
+                <Grid Margin="10">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="3*"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="2*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- ЗАЕМАНЕ (UC-01) -->
+                    <GroupBox Grid.Row="0" Grid.Column="0" Header="Заемане" Padding="10">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0">
+                                <Label Content="1. _Читател (име, клас или номер)" Padding="0,0,0,4"
+                                       Target="{Binding ElementName=LoanReaderSearchBox}"/>
+                                <TextBox x:Name="LoanReaderSearchBox" TextChanged="LoanReaderSearch_TextChanged"/>
+                                <ListBox x:Name="LoanReaderList" Height="120" Margin="0,6,0,0"
+                                         DisplayMemberPath="Display"
+                                         SelectionChanged="LoanReaderList_SelectionChanged"/>
+                                <TextBlock x:Name="ReaderStatusText" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                                <Border x:Name="OverdueAlert" Visibility="Collapsed" Margin="0,8,0,0" Padding="10"
+                                        Background="#FCEBEA" BorderBrush="#E8B4B0" BorderThickness="1" CornerRadius="6">
+                                    <StackPanel>
+                                        <TextBlock x:Name="OverdueText" Foreground="#7A1A14" TextWrapping="Wrap"/>
+                                        <Button x:Name="ReturnOverdueButton" Content="Приеми просрочената книга сега"
+                                                Click="ReturnOverdue_Click" HorizontalAlignment="Left"
+                                                Margin="0,8,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2">
+                                <Label Content="2. _Инвентарен номер на книгата" Padding="0,0,0,4"
+                                       Target="{Binding ElementName=LoanInventoryBox}"/>
+                                <TextBox x:Name="LoanInventoryBox" TextChanged="LoanInventory_TextChanged"
+                                         KeyDown="LoanInventory_KeyDown" ToolTip="напр. INV-0001; Enter = Заеми"/>
+                                <TextBlock x:Name="LoanPreviewText" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="LoanErrorText" Margin="0,8,0,0" TextWrapping="Wrap"
+                                           Foreground="#B3261E" FontWeight="SemiBold" Visibility="Collapsed"/>
+                                <Button x:Name="LendButton" Content="Заеми" Click="Lend_Click"
+                                        HorizontalAlignment="Left" Margin="0,12,0,0" IsEnabled="False"/>
+                                <TextBlock x:Name="LoanResultText" Margin="0,10,0,0" TextWrapping="Wrap"
+                                           Foreground="#1E6B3A" FontWeight="SemiBold"/>
+                            </StackPanel>
+                        </Grid>
+                    </GroupBox>
+
+                    <!-- ВРЪЩАНЕ (UC-02) -->
+                    <GroupBox Grid.Row="0" Grid.Column="2" Header="Връщане" Padding="10">
+                        <StackPanel>
+                            <Label Content="Ин_вентарен номер на върнатата книга" Padding="0,0,0,4"
+                                   Target="{Binding ElementName=ReturnInventoryBox}"/>
+                            <TextBox x:Name="ReturnInventoryBox" TextChanged="ReturnInventory_TextChanged"
+                                     KeyDown="ReturnInventory_KeyDown" ToolTip="напр. INV-0001; Enter = Приеми"/>
+                            <TextBlock x:Name="ReturnPreviewText" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="ReturnErrorText" Margin="0,8,0,0" TextWrapping="Wrap"
+                                       Foreground="#B3261E" FontWeight="SemiBold" Visibility="Collapsed"/>
+                            <Button x:Name="ReturnButton" Content="Приеми" Click="Return_Click"
+                                    HorizontalAlignment="Left" Margin="0,12,0,0"/>
+                            <TextBlock x:Name="ReturnResultText" Margin="0,10,0,0" TextWrapping="Wrap"
+                                       Foreground="#1E6B3A" FontWeight="SemiBold"/>
+                        </StackPanel>
+                    </GroupBox>
+
+                    <!-- ЗАЕТИ В МОМЕНТА -->
+                    <DockPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,14,0,8">
+                        <Button DockPanel.Dock="Right" x:Name="ReturnSelectedButton" Content="Приеми избраната"
+                                Click="ReturnSelected_Click" IsEnabled="False"/>
+                        <TextBlock DockPanel.Dock="Left" x:Name="ActiveLoansTitle" FontWeight="SemiBold"
+                                   VerticalAlignment="Center" Margin="0,0,12,0"/>
+                        <Label DockPanel.Dock="Left" Content="Т_ърси:" VerticalAlignment="Center"
+                               Target="{Binding ElementName=ActiveLoansSearchBox}"/>
+                        <TextBox x:Name="ActiveLoansSearchBox" TextChanged="ActiveLoansSearch_TextChanged"
+                                 ToolTip="Заглавие, инвентарен номер, читател или клас"/>
+                    </DockPanel>
+
+                    <DataGrid x:Name="ActiveLoansGrid" Grid.Row="2" Grid.ColumnSpan="3"
+                              SelectionChanged="ActiveLoansGrid_SelectionChanged">
+                        <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsOverdue}" Value="True">
+                                        <Setter Property="Foreground" Value="#B3261E"/>
+                                        <Setter Property="FontWeight" Value="SemiBold"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGrid.RowStyle>
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Инв. №" Binding="{Binding InventoryNumber}" Width="100"/>
+                            <DataGridTextColumn Header="Книга" Binding="{Binding Title}" Width="2*"/>
+                            <DataGridTextColumn Header="Читател" Binding="{Binding Reader}" Width="2*"/>
+                            <DataGridTextColumn Header="Клас" Binding="{Binding ClassName}" Width="60"/>
+                            <DataGridTextColumn Header="Заета" Binding="{Binding LoanedOn}" Width="100"/>
+                            <DataGridTextColumn Header="Срок" Binding="{Binding DueOn}" Width="100"/>
+                            <DataGridTextColumn Header="Просрочие" Binding="{Binding Overdue}" Width="100"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
 
             <!-- ============================ КНИГИ ============================ -->
             <TabItem Header="Книги">

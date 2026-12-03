@@ -26,6 +26,15 @@ public partial class MainWindow : Window
         StatusText.Text = "Данните се пазят в: " + dataPath;
         RefreshBooks(null);
         RefreshReaders(null);
+        RefreshLoanReaders();
+        RefreshActiveLoans();
+        UpdateReturnPreview();
+    }
+
+    /// <summary>Днешната дата – от нея се смятат срокът и просрочията.</summary>
+    private static DateOnly Today
+    {
+        get { return DateOnly.FromDateTime(DateTime.Today); }
     }
 
     /// <summary>Изпълнява действие и показва очакваните грешки като съобщение.</summary>
@@ -278,6 +287,7 @@ public partial class MainWindow : Window
         {
             ReaderSearchBox.Text = "";
             RefreshReaders(dialog.Result.Id);
+            RefreshLoanReaders();
             MessageBox.Show(this,
                 dialog.Result.FullName + " е регистриран(а) с читателски номер " + dialog.Result.CardNumber + ".",
                 "Нов читател", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -296,6 +306,8 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog() == true)
         {
             RefreshReaders(reader.Id);
+            RefreshLoanReaders();
+            RefreshActiveLoans();
         }
     }
 
@@ -308,5 +320,331 @@ public partial class MainWindow : Window
         }
         Try(() => _service.SetReaderActive(reader.Id, !reader.Active));
         RefreshReaders(reader.Id);
+        RefreshLoanReaders();
+    }
+
+    // ------------------------------------------------------ Заемане и връщане
+
+    private Reader? SelectedLoanReader
+    {
+        get
+        {
+            var row = LoanReaderList.SelectedItem as ReaderRow;
+            return row == null ? null : row.Reader;
+        }
+    }
+
+    private static void ShowError(TextBlock block, string message)
+    {
+        block.Text = message;
+        block.Visibility = message.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>Списъкът с читатели за избор; запазва избрания, ако още е в списъка.</summary>
+    private void RefreshLoanReaders()
+    {
+        var keepId = SelectedLoanReader == null ? (int?)null : SelectedLoanReader.Id;
+        var rows = _service.SearchReaders(LoanReaderSearchBox.Text).Select(r => new ReaderRow(r)).ToList();
+        LoanReaderList.ItemsSource = rows;
+        LoanReaderList.SelectedItem = rows.FirstOrDefault(r => r.Id == keepId);
+        if (LoanReaderList.SelectedItem == null && rows.Count == 1)
+        {
+            LoanReaderList.SelectedItem = rows[0]; // единствен резултат – избира се сам
+        }
+        UpdateReaderStatus();
+    }
+
+    /// <summary>Показва какво има заето читателят и дали може да заема (UC-01, стъпка 4).</summary>
+    private void UpdateReaderStatus()
+    {
+        var reader = SelectedLoanReader;
+        OverdueAlert.Visibility = Visibility.Collapsed;
+
+        if (reader == null)
+        {
+            ReaderStatusText.Text = "Изберете читател от списъка.";
+            ReaderStatusText.Foreground = System.Windows.Media.Brushes.DimGray;
+            UpdateLoanPreview();
+            return;
+        }
+
+        var status = _service.GetReaderStatus(reader.Id, Today);
+        ReaderStatusText.Foreground = System.Windows.Media.Brushes.Black;
+        ReaderStatusText.Text = reader.FullName + " има " + status.ActiveLoans.Count + " от " + status.MaxLoans +
+                                " позволени книги.";
+
+        if (status.Refusal != null)
+        {
+            if (status.Refusal.Code == RefusalCode.HasOverdue)
+            {
+                // Корекцията от теста за използваемост (документ 03, т. 4.6):
+                // ясна причина и следваща стъпка вместо неактивен бутон без обяснение.
+                OverdueText.Text = "Не може да заема нови книги. " + status.Refusal.Message;
+                OverdueAlert.Visibility = Visibility.Visible;
+                ReturnOverdueButton.Tag = status.OverdueLoans[0].Copy.InventoryNumber;
+            }
+            else
+            {
+                ReaderStatusText.Text += "\n" + status.Refusal.Message;
+                ReaderStatusText.Foreground = new System.Windows.Media.SolidColorBrush(
+                    System.Windows.Media.Color.FromRgb(0xB3, 0x26, 0x1E));
+            }
+        }
+        UpdateLoanPreview();
+    }
+
+    /// <summary>
+    /// Докато се пише инвентарният номер: показва книгата и срока, ако заемането е възможно.
+    /// Грешки във формата на номера се показват чак при натискане на „Заеми“.
+    /// </summary>
+    private void UpdateLoanPreview()
+    {
+        LoanPreviewText.Text = "";
+        ShowError(LoanErrorText, "");
+        var reader = SelectedLoanReader;
+        LendButton.IsEnabled = reader != null;
+
+        var text = LoanInventoryBox.Text.Trim();
+        if (reader == null || text.Length == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var preview = _service.CheckLoan(reader.Id, text, Today);
+            LoanPreviewText.Text = "„" + preview.Book.Title + "“ – " + preview.Book.Author + "\n" +
+                                   "Срок за връщане: " + preview.DueOn.ToString("dd.MM.yyyy") +
+                                   " (" + _service.Policy.LoanDays(reader.Role) + " дни)";
+        }
+        catch (ValidationException)
+        {
+            // номерът още се пише
+        }
+        catch (LibraryException error)
+        {
+            ShowError(LoanErrorText, error.Message);
+        }
+    }
+
+    private void LoanReaderSearch_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_ready)
+        {
+            RefreshLoanReaders();
+        }
+    }
+
+    private void LoanReaderList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_ready)
+        {
+            LoanResultText.Text = "";
+            UpdateReaderStatus();
+        }
+    }
+
+    private void LoanInventory_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_ready)
+        {
+            LoanResultText.Text = "";
+            UpdateLoanPreview();
+        }
+    }
+
+    private void LoanInventory_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && LendButton.IsEnabled)
+        {
+            Lend_Click(sender, e);
+            e.Handled = true;
+        }
+    }
+
+    private void Lend_Click(object sender, RoutedEventArgs e)
+    {
+        var reader = SelectedLoanReader;
+        if (reader == null)
+        {
+            ShowError(LoanErrorText, "Първо изберете читател.");
+            return;
+        }
+
+        try
+        {
+            var loan = _service.LendCopy(reader.Id, LoanInventoryBox.Text, Today);
+            var book = _service.GetBook(_service.GetCopy(loan.InventoryNumber).BookId);
+            LoanInventoryBox.Text = ""; // готово за следващата книга на същия читател
+            LoanResultText.Text = "✓ „" + book.Title + "“ (" + loan.InventoryNumber + ") е заета от " +
+                                  reader.FullName + " до " + loan.DueOn.ToString("dd.MM.yyyy") + ".";
+            AfterLoanChange();
+            LoanInventoryBox.Focus();
+        }
+        catch (LibraryException error)
+        {
+            LoanPreviewText.Text = "";
+            ShowError(LoanErrorText, error.Message);
+            LoanInventoryBox.Focus();
+            LoanInventoryBox.SelectAll();
+        }
+    }
+
+    /// <summary>Бутонът в червеното съобщение: приема просрочената книга и връща към заемането.</summary>
+    private void ReturnOverdue_Click(object sender, RoutedEventArgs e)
+    {
+        var number = ReturnOverdueButton.Tag as string;
+        if (number == null)
+        {
+            return;
+        }
+        try
+        {
+            var details = _service.FindActiveLoan(number);
+            var closed = _service.ReturnCopy(number, Today);
+            LoanResultText.Text = "✓ „" + details.Book.Title + "“ (" + number + ") е приета, закъсняла с " +
+                                  LibraryService.DaysText(closed.DaysLate) + ".";
+            AfterLoanChange();
+            LoanInventoryBox.Focus();
+        }
+        catch (LibraryException error)
+        {
+            ShowError(LoanErrorText, error.Message);
+        }
+    }
+
+    // --- Връщане ---
+
+    /// <summary>Показва кой е заел книгата и срока, преди да се приеме (UC-02, стъпка 4).</summary>
+    private void UpdateReturnPreview()
+    {
+        ReturnPreviewText.Text = "";
+        ShowError(ReturnErrorText, "");
+
+        var text = ReturnInventoryBox.Text.Trim();
+        ReturnButton.IsEnabled = text.Length > 0;
+        if (text.Length == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var details = _service.FindActiveLoan(text);
+            var line = "„" + details.Book.Title + "“ – " + details.Reader.FullName + " (" +
+                       details.Reader.CardNumber + ")\n" +
+                       "Заета на " + details.Loan.LoanedOn.ToString("dd.MM.yyyy") +
+                       ", срок " + details.Loan.DueOn.ToString("dd.MM.yyyy");
+            var days = details.Loan.DaysOverdue(Today);
+            if (days > 0)
+            {
+                line += "\nПросрочена с " + LibraryService.DaysText(days);
+            }
+            ReturnPreviewText.Text = line;
+        }
+        catch (ValidationException)
+        {
+            // номерът още се пише
+        }
+        catch (LibraryException error)
+        {
+            ShowError(ReturnErrorText, error.Message);
+        }
+    }
+
+    private void ReturnInventory_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_ready)
+        {
+            ReturnResultText.Text = "";
+            UpdateReturnPreview();
+        }
+    }
+
+    private void ReturnInventory_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && ReturnButton.IsEnabled)
+        {
+            Return_Click(sender, e);
+            e.Handled = true;
+        }
+    }
+
+    private void Return_Click(object sender, RoutedEventArgs e)
+    {
+        ReturnByNumber(ReturnInventoryBox.Text);
+    }
+
+    private void ReturnSelected_Click(object sender, RoutedEventArgs e)
+    {
+        var row = ActiveLoansGrid.SelectedItem as LoanRow;
+        if (row != null)
+        {
+            ReturnByNumber(row.InventoryNumber);
+        }
+    }
+
+    private void ReturnByNumber(string number)
+    {
+        try
+        {
+            var details = _service.FindActiveLoan(number);
+            var closed = _service.ReturnCopy(number, Today);
+
+            var message = "✓ „" + details.Book.Title + "“ (" + closed.InventoryNumber + ") е върната от " +
+                          details.Reader.FullName + ".";
+            if (closed.DaysLate > 0)
+            {
+                message += " Закъсняла с " + LibraryService.DaysText(closed.DaysLate) + ".";
+            }
+
+            ReturnInventoryBox.Text = "";
+            ReturnResultText.Text = message;
+            AfterLoanChange();
+            ReturnInventoryBox.Focus();
+        }
+        catch (LibraryException error)
+        {
+            ReturnPreviewText.Text = "";
+            ShowError(ReturnErrorText, error.Message);
+            ReturnInventoryBox.Focus();
+            ReturnInventoryBox.SelectAll();
+        }
+    }
+
+    // --- Заети в момента ---
+
+    private void RefreshActiveLoans()
+    {
+        var rows = _service.ActiveLoans(ActiveLoansSearchBox.Text).Select(d => new LoanRow(d, Today)).ToList();
+        var overdue = rows.Count(r => r.IsOverdue);
+        ActiveLoansGrid.ItemsSource = rows;
+        ActiveLoansTitle.Text = "Заети в момента: " + rows.Count + (overdue > 0 ? " (просрочени: " + overdue + ")" : "");
+        ReturnSelectedButton.IsEnabled = false;
+    }
+
+    private void ActiveLoansSearch_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_ready)
+        {
+            RefreshActiveLoans();
+        }
+    }
+
+    private void ActiveLoansGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_ready)
+        {
+            ReturnSelectedButton.IsEnabled = ActiveLoansGrid.SelectedItem != null;
+        }
+    }
+
+    /// <summary>След заемане или връщане: обновява всичко, което зависи от наличността.</summary>
+    private void AfterLoanChange()
+    {
+        UpdateReaderStatus();
+        UpdateReturnPreview();
+        RefreshActiveLoans();
+        RefreshBooks(null);
     }
 }

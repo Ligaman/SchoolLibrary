@@ -59,6 +59,10 @@ public interface IReaderRepository
 
 public interface ILoanRepository
 {
+    /// <summary>
+    /// Записва заемането и го връща с попълнен Id. Отказва с DuplicateException
+    /// второ активно заемане на същия екземпляр (NFR-10).
+    /// </summary>
     Loan Add(Loan loan);
 
     Loan? Get(int id);

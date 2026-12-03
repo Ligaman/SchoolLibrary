@@ -221,6 +221,13 @@ public sealed class InMemoryLoanRepository : ILoanRepository
 
     public Loan Add(Loan loan)
     {
+        // Втора защита (NFR-10): един екземпляр има най-много едно активно заемане,
+        // дори LibraryService да бъде заобиколен.
+        if (loan.IsActive && FindActiveByCopy(loan.InventoryNumber) != null)
+        {
+            throw new DuplicateException(Fields.InventoryNumber,
+                $"Екземпляр {loan.InventoryNumber} вече е зает.");
+        }
         var saved = loan.WithId(_nextId);
         _nextId++;
         _items[saved.Id] = saved;

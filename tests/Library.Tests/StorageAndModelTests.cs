@@ -151,10 +151,56 @@ public class StorageAndModelTests
     }
 
     [Test]
-    public void Lending_IsNotImplementedYet()
+    public void Loans_SurviveRestart()
     {
-        var service = LibraryFactory.CreateInMemory();
+        var first = LibraryFactory.OpenFile(_path);
+        var book = first.AddBook("Под игото", "Иван Вазов");
+        first.AddCopy(book.Id, "INV-0001");
+        first.AddCopy(book.Id, "INV-0002");
+        var reader = first.RegisterReader("Мария Иванова", ReaderRole.Student, "8А");
+        first.LendCopy(reader.Id, "INV-0001", new DateOnly(2026, 11, 12));
+        first.LendCopy(reader.Id, "INV-0002", new DateOnly(2026, 11, 12));
+        first.ReturnCopy("INV-0002", new DateOnly(2026, 11, 20));
 
-        Assert.Throws<NotImplementedException>(() => service.LendCopy(1, "INV-0001", new DateOnly(2026, 12, 1)));
+        var second = LibraryFactory.OpenFile(_path); // „рестарт“ на програмата
+
+        var active = second.ActiveLoans().Single();
+        Assert.That(active.Copy.InventoryNumber, Is.EqualTo("INV-0001"));
+        Assert.That(active.Loan.DueOn, Is.EqualTo(new DateOnly(2026, 11, 26)));
+        Assert.That(second.GetCopy("INV-0001").Status, Is.EqualTo(CopyStatus.Loaned));
+        Assert.That(second.GetCopy("INV-0002").Status, Is.EqualTo(CopyStatus.Available));
+    }
+
+    [Test]
+    public void AfterRestart_LoanedCopyStillCannotBeLentAgain()
+    {
+        var first = LibraryFactory.OpenFile(_path);
+        var book = first.AddBook("Под игото", "Иван Вазов");
+        first.AddCopy(book.Id, "INV-0001");
+        var maria = first.RegisterReader("Мария Иванова", ReaderRole.Student, "8А");
+        var ivan = first.RegisterReader("Иван Петров", ReaderRole.Student, "7Б");
+        first.LendCopy(maria.Id, "INV-0001", new DateOnly(2026, 11, 12));
+
+        var second = LibraryFactory.OpenFile(_path);
+
+        var error = Assert.Throws<LoanRefusedException>(
+            () => second.LendCopy(ivan.Id, "INV-0001", new DateOnly(2026, 11, 13)))!;
+        Assert.That(error.Code, Is.EqualTo(RefusalCode.CopyNotAvailable));
+    }
+
+    [Test]
+    public void Loan_RejectsImpossibleDates()
+    {
+        var day = new DateOnly(2026, 11, 12);
+
+        Assert.Throws<ValidationException>(() => new Loan(1, "INV-0001", 1, day, day.AddDays(-1)));
+        Assert.Throws<ValidationException>(() => new Loan(1, "INV-0001", 1, day, day.AddDays(14), day.AddDays(-1)));
+    }
+
+    [Test]
+    public void DaysText_UsesCorrectBulgarianForm()
+    {
+        Assert.That(LibraryService.DaysText(1), Is.EqualTo("1 ден"));
+        Assert.That(LibraryService.DaysText(5), Is.EqualTo("5 дни"));
     }
 }
