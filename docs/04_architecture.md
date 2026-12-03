@@ -2,7 +2,7 @@
 
 **Проект:** Система за управление на училищна библиотека
 **Спринт:** 4 – Технически скелет и екипна работа
-**Версия:** 2.0 (C# / WPF; обновена в спринт 5)
+**Версия:** 2.1 (C# / WPF; обновена в спринт 6)
 **Свързани документи:** `02_requirements_and_backlog.md` (FR, NFR, BR), `03_user_stories_use_cases_usability.md` (UC-01, UC-02)
 
 ---
@@ -149,9 +149,12 @@ classDiagram
         +UpdateReader(id, ...) Reader
         +SearchReaders(query) list
         +SetReaderActive(id, active) Reader
+        +GetReaderStatus(readerId, today) ReaderLoanStatus
+        +CheckLoan(readerId, inv, today) LoanPreview
         +LendCopy(readerId, inv, today) Loan
+        +FindActiveLoan(inv) LoanDetails
         +ReturnCopy(inv, today) Loan
-        +OverdueLoans(today) list
+        +ActiveLoans(query) list
     }
     class LibraryException {
         +string Message
@@ -172,7 +175,7 @@ classDiagram
         library.json
     }
     class MainWindow {
-        раздели Книги и Читатели
+        Заемане и връщане, Книги, Читатели
     }
 
     Book "1" --> "1..*" BookCopy : има екземпляри
@@ -216,11 +219,12 @@ classDiagram
 | **LoanPolicy** | `Services/LoanPolicy.cs` | Числата от бизнес правилата: лимит, срок, удължаване (BR-01, BR-02, BR-07). | Проверката на правилата. |
 | **LibraryService** | `Services/LibraryService.cs` | **Цялата бизнес логика**: книги, екземпляри, читатели, заемане, връщане, просрочени. | Как се пазят данните; как се показват. |
 | **LoanRefusedException** | `Services/LoanRefusedException.cs` | Отказ при заемане с код (напр. `HasOverdue`, `LimitReached`). | – |
+| **LoanDetails, LoanPreview, ReaderLoanStatus** | `Services/LoanViews.cs` | Готови данни за екрана: заемането с книгата и читателя; срок преди заемане; може ли читателят да заема. | Бизнес правила. |
 | **I…Repository** | `Repositories/Interfaces.cs` | Договор: `Add`, `Get`, `Update`, `Find…`, `Search`. | Бизнес правила. |
 | **InMemory…Repository** | `Repositories/InMemoryRepositories.cs` | Работно копие на данните в паметта; ползва се и в тестовете. | Трайно съхранение. |
 | **JsonLibraryStore** | `Repositories/JsonLibraryStore.cs` | Зарежда данните от файл и ги записва след всяка промяна. | Бизнес правила. |
 | **LibraryFactory** | `LibraryFactory.cs` | Сглобява услугата с избраното хранилище. | – |
-| **MainWindow** | `Library.Wpf/MainWindow.xaml` | Раздели „Книги“ и „Читатели“: таблици, търсене, бутони. | Правила и данни. |
+| **MainWindow** | `Library.Wpf/MainWindow.xaml` | Раздели „Заемане и връщане“, „Книги“ и „Читатели“: таблици, търсене, бутони. | Правила и данни. |
 | **BookDialog, CopyDialog, ReaderDialog** | `Library.Wpf/*.xaml` | Форми за добавяне и редактиране; показват грешката до формата. | Правила и данни. |
 
 ---
@@ -284,5 +288,6 @@ library-system/
 | Трайно съхранение | JSON файл в `%LOCALAPPDATA%\SchoolLibrary\library.json` | Спринт 5 |
 | Модел | Неизменяеми класове, които се проверяват в конструктора | Спринт 5 |
 | Вход и роли (#2, #3) | Прозорец за вход; хеширане на паролите (NFR-06) | Предстои |
-| Учебни дни за BR-02 | Списък с неучебни дни в настройките | Със заемането (#7) |
+| Срок при уикенд (BR-02) | Събота и неделя → понеделник | Спринт 6 |
+| Официални празници (BR-02) | Списък с неучебни дни в настройките | С #19 |
 | По-голяма база | При нужда – SQLite; сменя се само хранилището | При нужда |
