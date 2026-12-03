@@ -1,5 +1,7 @@
 # Училищна библиотека
 
+[![Build and test](https://github.com/Ligaman/SchoolLibrary/actions/workflows/build.yml/badge.svg)](https://github.com/Ligaman/SchoolLibrary/actions/workflows/build.yml)
+
 Настолно приложение (C# / WPF) за управление на училищната библиотека: каталог, читатели, заемане, връщане и проследяване на просрочени книги.
 
 > **Цел:** всяка книга и всяко заемане се отчитат на едно място, така че библиотекарят обслужва по-бързо, наличността се проверява веднага, а просрочените книги се откриват автоматично.
@@ -32,6 +34,8 @@ dotnet test
 ```
 
 Данните се пазят в `%LOCALAPPDATA%\SchoolLibrary\library.json`.
+
+При всяко качване в `main` GitHub Actions компилира проекта и пуска всички тестове на Windows ([`.github/workflows/build.yml`](.github/workflows/build.yml)).
 
 ## Какво може в момента
 
